@@ -1,0 +1,59 @@
+﻿version: '3.8'
+
+services:
+  erp-db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: erp-system-db
+    environment:
+      - SA_PASSWORD=Admin@123456789
+      - ACCEPT_EULA=Y
+      - MSSQL_PID=Express
+    ports:
+      - "1433:1433"
+    volumes:
+      - erp_sql_data:/var/opt/mssql
+    networks:
+      - erp-network
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P Admin@123456789 -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  erp-api:
+    build:
+      context: .
+      dockerfile: ERP.API/Dockerfile
+    container_name: erp-system-api
+    ports:
+      - "5000:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:80
+      
+      - Logging__LogLevel__Default=Information
+      - Logging__LogLevel__Microsoft.AspNetCore=Warning
+      - Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=Warning
+      
+      - ConnectionStrings__DefaultConnection=Server=erp-db;Database=ERPSystemDb;User Id=sa;Password=Admin@123456789;TrustServerCertificate=true;
+      
+      - Jwt__Secret=vN7$$gT!xPzQ#rL9wKf2@bM6uYdE3^sJhTzA1&cXo
+      - Jwt__Issuer=ERP.System.API
+      - Jwt__Audience=ERP.System.Client
+      - Jwt__ExpiryHours=1
+      - Jwt__RefreshTokenExpiryDays=7
+      
+      - AllowedHosts=*
+    depends_on:
+      erp-db:
+        condition: service_healthy
+    networks:
+      - erp-network
+    restart: unless-stopped
+
+volumes:
+  erp_sql_data:
+
+networks:
+  erp-network:
+    driver: bridge
